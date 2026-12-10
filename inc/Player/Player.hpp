@@ -53,6 +53,7 @@ class Player
 		int			sock_fd, id;
 		int			state;
 		std::string	send_buffer;
+		size_t		send_offset;
 		std::string msg_to_parse;
 		std::string	recv_buffer;
 
@@ -103,6 +104,9 @@ class Player
 		void		set_state(int);
 		void		set_recv_buffer(std::string &);
 		void		clear_send_buffer(void);
+		void		erase_send_buffer(size_t count);
+		const char*	get_pending_send_data() const;
+		size_t		get_pending_send_size() const;
 		void		set_send_buffer(std::string);
 		void		set_team_name(std::string &);
 		void		set_handshake(bool);

@@ -12,7 +12,7 @@ TCPServer::TCPServer(int port, Game &game): game(game), players(game.get_players
 
 TCPServer::~TCPServer() {
 	for (size_t i = 0; i < pollFds.size(); i++) {
-		if (socketFd != pollFds[i].fd)
+		if (socketFd != pollFds[i].fd && pollFds[i].fd != STDIN_FILENO)
 			close(pollFds[i].fd);
 	}
 	if (socketFd != -1) {
@@ -20,8 +20,28 @@ TCPServer::~TCPServer() {
 	}
 }
 
-void	TCPServer::inputOutputComms() { //manages network comms with clients through buffers
-	int	pollRet = poll(pollFds.data(), pollFds.size(), 0);
+void	TCPServer::inputOutputComms() {
+	players = game.get_players_map();
+	for (size_t i = 0; i < pollFds.size(); i++) {
+		int fd = pollFds[i].fd;
+		if (fd == socketFd || fd == STDIN_FILENO) {
+			pollFds[i].events = POLLIN;
+			continue ;
+		}
+		auto it = players.find(fd);
+		if (it != players.end() && it->second && it->second->get_pending_send_size() > 0)
+			pollFds[i].events = POLLIN | POLLOUT;
+		else
+			pollFds[i].events = POLLIN;
+	}
+
+	int timeout_ms = static_cast<int>(game.get_tick_interval().count() / 2000000);
+	if (timeout_ms < 1)
+		timeout_ms = 1;
+	else if (timeout_ms > 10)
+		timeout_ms = 10;
+
+	int	pollRet = poll(pollFds.data(), pollFds.size(), timeout_ms);
 	if (pollRet == -1)
 	{
 		if (errno == EINTR) {
@@ -30,26 +50,43 @@ void	TCPServer::inputOutputComms() { //manages network comms with clients throug
 		}
 		exit(EXIT_FAILURE);
 	}
-	else if (pollRet == 0)
-	{
-		//std::cout << "Poll timeout. No events\n";
-	} else {
+	else if (pollRet > 0) {
 		players = game.get_players_map();
-		for (size_t i = 0; i < pollFds.size(); i++) {
-			if (pollFds[i].revents & (POLLIN | POLLHUP | POLLERR)) { //read event or peer closed
-				if (pollFds[i].fd == socketFd) { //new connection
+		size_t count = pollFds.size();
+		for (size_t i = 0; i < count && i < pollFds.size(); i++) {
+			short revents = pollFds[i].revents;
+			int fd = pollFds[i].fd;
+			if (revents == 0)
+				continue ;
+			if (revents & (POLLIN | POLLHUP | POLLERR)) {
+				if (fd == socketFd) {
 					acceptClient();
-				} else if (pollFds[i].fd == STDIN_FILENO) { //admin input from stdin
+					continue ;
+				} else if (fd == STDIN_FILENO) {
 					if (!readAdminData(&i)) return ;
-				} else { //received client message
+					continue ;
+				} else {
+					size_t before = pollFds.size();
 					readClientData(&i);
+					if (pollFds.size() < before) {
+						count = pollFds.size();
+						continue ;
+					}
 				}
-			} else if (pollFds[i].revents & POLLOUT){ //write event
-				if (players[pollFds[i].fd] && players[pollFds[i].fd]->get_send_buffer().length()) {
-					send(pollFds[i].fd, players[pollFds[i].fd]->get_send_buffer().c_str(), players[pollFds[i].fd]->get_send_buffer().length(), 0);
-					players[pollFds[i].fd]->clear_send_buffer();
-					if (players[pollFds[i].fd]->get_dead()) { //player is dead and has been notified, remove him!!!
+			}
+			if (revents & POLLOUT) {
+				auto it = players.find(fd);
+				if (it != players.end() && it->second && it->second->get_pending_send_size() > 0) {
+					ssize_t sent = send(fd, it->second->get_pending_send_data(), it->second->get_pending_send_size(), MSG_NOSIGNAL);
+					if (sent > 0) {
+						it->second->erase_send_buffer(static_cast<size_t>(sent));
+						if (it->second->get_pending_send_size() == 0 && it->second->get_dead()) {
+							disconnectClient(&i);
+							count = pollFds.size();
+						}
+					} else if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
 						disconnectClient(&i);
+						count = pollFds.size();
 					}
 				}
 			}
@@ -61,10 +98,14 @@ void	TCPServer::acceptClient() {
 	int clientFd = accept(socketFd, NULL, NULL);
 					
 	if (clientFd < 0) {
-		perror("accept");
+		if (errno != EAGAIN && errno != EWOULDBLOCK)
+			perror("accept");
 		return ;
 	}
 	if (pollFds.size() < MAX_CLIENTS) {
+		int flags = fcntl(clientFd, F_GETFL, 0);
+		if (flags >= 0)
+			fcntl(clientFd, F_SETFL, flags | O_NONBLOCK);
 		addToPoll(clientFd, POLLIN | POLLOUT);	
 		std::cout << "Client with fd " << clientFd << " accepted.\n";
 		game.add_player_to_fdmap(clientFd, new Player(&this->game));
@@ -82,25 +123,27 @@ void	TCPServer::readClientData(size_t *idx) {
 	char	buffer[4096];
 					
 	memset(buffer, 0, sizeof(buffer));
-	int readBytes = recv(pollFds[*idx].fd, buffer, sizeof(buffer) - 1, 0);
+	ssize_t readBytes = recv(pollFds[*idx].fd, buffer, sizeof(buffer) - 1, 0);
 
-	if (readBytes < 0) { //closed
+	if (readBytes < 0) {
+		if (errno == EAGAIN || errno == EWOULDBLOCK)
+			return ;
 		std::cerr << "Error: server: Socket " << pollFds[*idx].fd << " is closed.\n";
 		disconnectClient(idx);
-	} else if (readBytes == 0) { //disconnected
+	} else if (readBytes == 0) {
 		disconnectClient(idx);
-	} else { //data received
-		// std::cout << "Received from clientFd " << pollFds[*idx].fd << ": [[" << buffer << "]]\n";
-		if (players[pollFds[*idx].fd]->get_state() == Player_States::Handshake) {
-			players[pollFds[*idx].fd]->pop_all_commands();
-		}
-		players[pollFds[*idx].fd]->add_buffer_or_parse_msg(std::string(buffer));
+	} else {
+		auto it = players.find(pollFds[*idx].fd);
+		if (it != players.end() && it->second)
+			it->second->add_buffer_or_parse_msg(std::string(buffer, static_cast<size_t>(readBytes)));
 	}
 }
 
 void	TCPServer::disconnectClient(size_t *idx) {
 	std::cout << "Client " << pollFds[*idx].fd << " disconnected.\n";
-	game.remove_player(game.get_players_map()[pollFds[*idx].fd]);
+	auto it = game.get_players_map().find(pollFds[*idx].fd);
+	if (it != game.get_players_map().end() && it->second)
+		game.remove_player(it->second);
 	close(pollFds[*idx].fd);
 	poll_iterator it_poll = pollFds.begin();
 	pollFds.erase(it_poll + *idx);
@@ -147,6 +190,7 @@ void	TCPServer::addToPoll(int fd, int flags) {
 
 	tmp.fd = fd;
 	tmp.events = flags;
+	tmp.revents = 0;
 
 	pollFds.push_back(tmp);
 }

@@ -36,6 +36,7 @@ Player::Player(Game *game)
 	this->firstPrecheck = false;
 	this->handshakeNotified = false;
 	this->incantation = nullptr;
+	this->send_offset = 0;
 }
 
 Player::Player(std::string team, timePoint egg_creation, Game *game, int id)
@@ -69,6 +70,7 @@ Player::Player(std::string team, timePoint egg_creation, Game *game, int id)
 	this->firstPrecheck = false;
 	this->handshakeNotified = false;
 	this->incantation = nullptr;
+	this->send_offset = 0;
 }
 
 Player&  Player::operator=(const Player &other)
@@ -88,6 +90,7 @@ Player&  Player::operator=(const Player &other)
 	this->sock_fd = other.sock_fd;
 	this->state = other.state;
 	this->send_buffer = other.send_buffer;
+	this->send_offset = other.send_offset;
 	this->msg_to_parse = other.msg_to_parse;
 	this->recv_buffer = other.recv_buffer;
 	this->last_action_start_time = other.last_action_start_time;
@@ -281,7 +284,33 @@ void	Player::set_recv_buffer(std::string &buffer)
 
 void	Player::clear_send_buffer(void)
 {
-	this->send_buffer = "";
+	this->send_buffer.clear();
+	this->send_offset = 0;
+}
+
+void	Player::erase_send_buffer(size_t count)
+{
+	this->send_offset += count;
+	if (this->send_offset >= this->send_buffer.size())
+	{
+		this->send_buffer.clear();
+		this->send_offset = 0;
+	}
+	else if (this->send_offset >= 65536 && this->send_offset * 2 >= this->send_buffer.size())
+	{
+		this->send_buffer.erase(0, this->send_offset);
+		this->send_offset = 0;
+	}
+}
+
+const char*	Player::get_pending_send_data() const
+{
+	return this->send_buffer.data() + this->send_offset;
+}
+
+size_t	Player::get_pending_send_size() const
+{
+	return this->send_buffer.size() - this->send_offset;
 }
 
 void	Player::set_send_buffer(std::string buffer)

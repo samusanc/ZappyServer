@@ -1,6 +1,8 @@
 #include "TCPServer.hpp"
 
 void	TCPServer::addAdminToPoll() {
+	if (!isatty(STDIN_FILENO))
+		return ;
 	int	fd = STDIN_FILENO;
 	addToPoll(fd, POLLIN);
 	game.add_player_to_fdmap(fd, new Player(&this->game));
@@ -50,6 +52,8 @@ void TCPServer::processAdminCommand(const std::string& command) {
 
 		std::cerr << "Active connections (" << players.size() << "):" << std::endl;
 		for (const auto& pair : players) {
+			if (!pair.second)
+				continue ;
 			int fd = pair.first;
 			int state = pair.second->get_state();
 			bool gr_client = pair.second->is_graphic_client();

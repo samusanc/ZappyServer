@@ -353,6 +353,8 @@ int	Game::get_new_id() {
 void Game::handle_graphic_client(Player *graphic_client) {
 	Command_Data cmd;
 	while (graphic_client->has_queued_actions()) {
+		if (graphic_client->get_pending_send_size() >= 1048576)
+			break ;
 		cmd = graphic_client->get_current_command();
 		//call handlers here
 		std::cout << "Executing graphic command " << cmd.cmd_name
