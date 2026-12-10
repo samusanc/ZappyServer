@@ -46,11 +46,11 @@ class Player
 		int			x;
 		int			y;
 		bool		was_forked;
-		bool		dead, already_hatched;
+		bool		dead, already_hatched, death_notified;
 		bool		handshake_finished;
 		bool		is_disconnected, is_encantating, encantation_prechecked;
 
-		int			sock_fd, id;
+		int			sock_fd, id, parent_id;
 		int			state;
 		std::string	send_buffer;
 		std::string msg_to_parse;
@@ -92,7 +92,9 @@ class Player
 		bool		get_dead() const;
 		bool		get_was_forked() const;
 		bool		get_already_hatched() const;
+		bool		get_death_notified() const;
 		int			get_id() const;
+		int			get_parent_id() const;
 		bool		is_hatched() const;
 
 		void		set_graphic_client(bool);
@@ -114,6 +116,8 @@ class Player
 		void		set_dead(bool);
 		void		set_already_hatched(bool);
 		void		set_was_forked(bool);
+		void		set_death_notified(bool);
+		void		set_parent_id(int);
 
 		bool			has_queued_actions() const;
 		Command_Data	get_current_command() const;
