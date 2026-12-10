@@ -29,21 +29,21 @@ Inventory&  Inventory::operator+(const Inventory &other)
 
 bool	Inventory::is_empty() const
 {
-	if (this->nourriture <= 0)
-		return (true);
-	if (this->linemate <= 0)
-		return (true);
-	if (this->deraumere <= 0)
-		return (true);
-	if (this->sibur <= 0)
-		return (true);
-	if (this->mendiane <= 0)
-		return (true);
-	if (this->phiras <= 0)
-		return (true);
-	if (this->thystame <= 0)
-		return (true);
-	return (false);
+	if (this->nourriture > 0)
+		return (false);
+	if (this->linemate > 0)
+		return (false);
+	if (this->deraumere > 0)
+		return (false);
+	if (this->sibur > 0)
+		return (false);
+	if (this->mendiane > 0)
+		return (false);
+	if (this->phiras > 0)
+		return (false);
+	if (this->thystame > 0)
+		return (false);
+	return (true);
 }
 
 /*_________GETTERS__________*/
