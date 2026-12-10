@@ -276,7 +276,7 @@ int64_t	Game::get_tick_millis() {
 }
 
 void	Game::try2handshake(Player *p) {
-	if (!p->has_queued_actions())
+	if (!p->has_queued_actions() || p->get_dead())
 		return ;
 	if (p->get_current_command().cmd_name == GRAPHIC_NAME) {
 		p->set_graphic_client(true);
@@ -340,7 +340,7 @@ void	Game::check_player_action(Player *player) {
 void Game::try2start_action(Player *player) {
 	if (player->has_queued_actions()) {
 		player->set_last_start_time(now);
-		if (player->get_current_command().cmd == Command::Incantation_start)
+		if (player->get_current_command().cmd == Command::IncantationStart)
 			player->set_last_start_time(player->getIncantationStartTime());
 		player->set_state(Player_States::ExecutingAction);
 	}

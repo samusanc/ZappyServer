@@ -21,12 +21,12 @@ void	Player::IncantationStart()
 	IncantationEndCmd.cmd_name = "incantation_end";
 
 	command_queue.insert(command_queue.begin() + 1, IncantationEndCmd);
-	send_buffer = "elevation en cours\n";
+	send_buffer += "elevation en cours\n";
 }
 
 void	Player::IncantationEnd()
 {
 	this->level++;
-	send_buffer = "niveau actuel : "+ std::to_string(level) +"\n";
+	send_buffer += "niveau actuel : "+ std::to_string(level) +"\n";
 	is_encantating = false;
 }
